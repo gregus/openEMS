@@ -20,6 +20,7 @@
 
 #include "engine_extension.h"
 #include "FDTD/engine.h"
+#include "FDTD/engine_sinecosine.h"
 #include "FDTD/operator.h"
 #include "engine_extension_dispatcher.h"
 
@@ -33,6 +34,8 @@ public:
 
 	virtual void SetNumberOfThreads(int nrThread);
 
+	virtual void SetEngine(Engine* eng);
+
 	virtual void DoPreVoltageUpdates() {Engine_Ext_UPML::DoPreVoltageUpdates(0);};
 	virtual void DoPreVoltageUpdates(int threadID);
 	virtual void DoPostVoltageUpdates() {Engine_Ext_UPML::DoPostVoltageUpdates(0);};
@@ -44,25 +47,34 @@ public:
 	virtual void DoPostCurrentUpdates(int threadID);
 
 protected:
+	// The *Impl methods take the flux buffer as a parameter so the same code path can
+	// process grid A (volt_flux) and, for the sine-cosine engine, grid B (volt_flux_b)
+	// after Engine_SineCosine::SwapGrids().
 	template <typename EngType>
-	void DoPreVoltageUpdatesImpl(EngType* eng, int threadID);
+	void DoPreVoltageUpdatesImpl(EngType* eng, int threadID, ArrayLib::ArrayNIJK<FDTD_FLOAT>& volt_flux);
 
 	template <typename EngType>
-	void DoPostVoltageUpdatesImpl(EngType* eng, int threadID);
+	void DoPostVoltageUpdatesImpl(EngType* eng, int threadID, ArrayLib::ArrayNIJK<FDTD_FLOAT>& volt_flux);
 
 	template <typename EngType>
-	void DoPreCurrentUpdatesImpl(EngType* eng, int threadID);
+	void DoPreCurrentUpdatesImpl(EngType* eng, int threadID, ArrayLib::ArrayNIJK<FDTD_FLOAT>& curr_flux);
 
 	template <typename EngType>
-	void DoPostCurrentUpdatesImpl(EngType* eng, int threadID);
+	void DoPostCurrentUpdatesImpl(EngType* eng, int threadID, ArrayLib::ArrayNIJK<FDTD_FLOAT>& curr_flux);
 
 	Operator_Ext_UPML* m_Op_UPML;
+
+	//! Non-NULL when the engine is the sine-cosine dual-grid engine; enables grid-B absorption.
+	Engine_SineCosine* m_Eng_sc;
 
 	std::vector<unsigned int> m_start;
 	std::vector<unsigned int> m_numX;
 
 	ArrayLib::ArrayNIJK<FDTD_FLOAT> volt_flux;
 	ArrayLib::ArrayNIJK<FDTD_FLOAT> curr_flux;
+	// second flux buffers for the sine (grid B) field; only allocated for the sine-cosine engine
+	ArrayLib::ArrayNIJK<FDTD_FLOAT> volt_flux_b;
+	ArrayLib::ArrayNIJK<FDTD_FLOAT> curr_flux_b;
 };
 
 #endif // ENGINE_EXT_UPML_H

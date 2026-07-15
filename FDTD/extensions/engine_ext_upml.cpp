@@ -24,6 +24,7 @@
 Engine_Ext_UPML::Engine_Ext_UPML(Operator_Ext_UPML* op_ext) : Engine_Extension(op_ext)
 {
 	m_Op_UPML = op_ext;
+	m_Eng_sc = NULL;
 
 	//this ABC extension should be executed first!
 	m_Priority = ENG_EXT_PRIO_UPML;
@@ -38,6 +39,19 @@ Engine_Ext_UPML::~Engine_Ext_UPML()
 {
 }
 
+void Engine_Ext_UPML::SetEngine(Engine* eng)
+{
+	m_Eng = eng;
+	// If the engine is the sine-cosine dual-grid engine, also absorb the sine (grid B)
+	// field with its own flux buffers.
+	m_Eng_sc = dynamic_cast<Engine_SineCosine*>(eng);
+	if (m_Eng_sc)
+	{
+		volt_flux_b.Init("volt_flux_b", m_Op_UPML->m_numLines);
+		curr_flux_b.Init("curr_flux_b", m_Op_UPML->m_numLines);
+	}
+}
+
 void Engine_Ext_UPML::SetNumberOfThreads(int nrThread)
 {
 	Engine_Extension::SetNumberOfThreads(nrThread);
@@ -50,7 +64,7 @@ void Engine_Ext_UPML::SetNumberOfThreads(int nrThread)
 }
 
 template <typename EngType>
-void Engine_Ext_UPML::DoPreVoltageUpdatesImpl(EngType* eng, int threadID)
+void Engine_Ext_UPML::DoPreVoltageUpdatesImpl(EngType* eng, int threadID, ArrayLib::ArrayNIJK<FDTD_FLOAT>& volt_flux)
 {
 	if (m_Eng==NULL)
 		return;
@@ -94,11 +108,17 @@ void Engine_Ext_UPML::DoPreVoltageUpdatesImpl(EngType* eng, int threadID)
 
 void Engine_Ext_UPML::DoPreVoltageUpdates(int threadID)
 {
-	ENG_DISPATCH_ARGS(DoPreVoltageUpdatesImpl, threadID);
+	ENG_DISPATCH_ARGS(DoPreVoltageUpdatesImpl, threadID, volt_flux);
+	if (m_Eng_sc)
+	{
+		m_Eng_sc->SwapGrids();
+		ENG_DISPATCH_ARGS(DoPreVoltageUpdatesImpl, threadID, volt_flux_b);
+		m_Eng_sc->SwapGrids();
+	}
 }
 
 template <typename EngType>
-void Engine_Ext_UPML::DoPostVoltageUpdatesImpl(EngType* eng, int threadID)
+void Engine_Ext_UPML::DoPostVoltageUpdatesImpl(EngType* eng, int threadID, ArrayLib::ArrayNIJK<FDTD_FLOAT>& volt_flux)
 {
 	if (m_Eng==NULL)
 		return;
@@ -138,11 +158,17 @@ void Engine_Ext_UPML::DoPostVoltageUpdatesImpl(EngType* eng, int threadID)
 
 void Engine_Ext_UPML::DoPostVoltageUpdates(int threadID)
 {
-	ENG_DISPATCH_ARGS(DoPostVoltageUpdatesImpl, threadID);
+	ENG_DISPATCH_ARGS(DoPostVoltageUpdatesImpl, threadID, volt_flux);
+	if (m_Eng_sc)
+	{
+		m_Eng_sc->SwapGrids();
+		ENG_DISPATCH_ARGS(DoPostVoltageUpdatesImpl, threadID, volt_flux_b);
+		m_Eng_sc->SwapGrids();
+	}
 }
 
 template <typename EngType>
-void Engine_Ext_UPML::DoPreCurrentUpdatesImpl(EngType* eng, int threadID)
+void Engine_Ext_UPML::DoPreCurrentUpdatesImpl(EngType* eng, int threadID, ArrayLib::ArrayNIJK<FDTD_FLOAT>& curr_flux)
 {
 	if (m_Eng==NULL)
 		return;
@@ -186,11 +212,17 @@ void Engine_Ext_UPML::DoPreCurrentUpdatesImpl(EngType* eng, int threadID)
 
 void Engine_Ext_UPML::DoPreCurrentUpdates(int threadID)
 {
-	ENG_DISPATCH_ARGS(DoPreCurrentUpdatesImpl, threadID);
+	ENG_DISPATCH_ARGS(DoPreCurrentUpdatesImpl, threadID, curr_flux);
+	if (m_Eng_sc)
+	{
+		m_Eng_sc->SwapGrids();
+		ENG_DISPATCH_ARGS(DoPreCurrentUpdatesImpl, threadID, curr_flux_b);
+		m_Eng_sc->SwapGrids();
+	}
 }
 
 template <typename EngType>
-void Engine_Ext_UPML::DoPostCurrentUpdatesImpl(EngType* eng, int threadID)
+void Engine_Ext_UPML::DoPostCurrentUpdatesImpl(EngType* eng, int threadID, ArrayLib::ArrayNIJK<FDTD_FLOAT>& curr_flux)
 {
 	if (m_Eng==NULL)
 		return;
@@ -230,5 +262,11 @@ void Engine_Ext_UPML::DoPostCurrentUpdatesImpl(EngType* eng, int threadID)
 
 void Engine_Ext_UPML::DoPostCurrentUpdates(int threadID)
 {
-	ENG_DISPATCH_ARGS(DoPostCurrentUpdatesImpl, threadID);
+	ENG_DISPATCH_ARGS(DoPostCurrentUpdatesImpl, threadID, curr_flux);
+	if (m_Eng_sc)
+	{
+		m_Eng_sc->SwapGrids();
+		ENG_DISPATCH_ARGS(DoPostCurrentUpdatesImpl, threadID, curr_flux_b);
+		m_Eng_sc->SwapGrids();
+	}
 }

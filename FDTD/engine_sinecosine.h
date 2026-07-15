@@ -18,6 +18,7 @@
 #ifndef ENGINE_SINECOSINE_H
 #define ENGINE_SINECOSINE_H
 
+#include <utility>
 #include "engine.h"
 
 //! Dual-grid real-valued engine implementing the sine-cosine method for Bloch-periodic boundaries.
@@ -47,6 +48,15 @@ public:
 	virtual void UpdateVoltages(unsigned int startX, unsigned int numX);
 	//! Interior current update; runs the base kernel on both grids A and B.
 	virtual void UpdateCurrents(unsigned int startX, unsigned int numX);
+
+	//! Swap the active (grid A) and sine (grid B) field buffers.
+	/*! Lets a boundary extension (e.g. UPML) re-run its grid-A code path on grid B by
+	    swapping the buffers, processing, and swapping back. Cheap pointer swap. */
+	inline void SwapGrids()
+	{
+		std::swap(volt_ptr, volt_b_ptr);
+		std::swap(curr_ptr, curr_b_ptr);
+	}
 
 	//! Access to the second (sine) voltage grid, used by the periodic coupling extension.
 	inline FDTD_FLOAT GetVoltB(unsigned int n, const unsigned int pos[3]) const
