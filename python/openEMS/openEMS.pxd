@@ -50,6 +50,7 @@ cdef extern from "openEMS/openems.h":
         void Set_BC_PML(int idx, unsigned int size)
         int Get_PML_Size(int idx)
         void Set_Mur_PhaseVel(int idx, double val)
+        void Set_BC_UnitCell(int idx, double phase)
 
         void SetGaussExcite(double f0, double fc)
         void SetSinusExcite(double f0)

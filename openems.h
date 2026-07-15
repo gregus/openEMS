@@ -92,6 +92,8 @@ public:
 	void Set_BC_PML(int idx, unsigned int size);
 	int Get_PML_Size(int idx);
 	void Set_Mur_PhaseVel(int idx, double val);
+	//! Set a periodic (unit-cell) boundary on face \a idx with Bloch phase shift \a phase (radians) across the corresponding axis.
+	void Set_BC_UnitCell(int idx, double phase=0.0);
 
 	//! Get information about external libs used by openEMS
 	static std::string GetExtLibsInfo(std::string prefix="\t");
@@ -174,6 +176,8 @@ protected:
 	int m_BC_type[6];
 	unsigned int m_PML_size[6];
 	double m_Mur_v_ph[6];
+	//! Bloch phase shift (radians) per axis for periodic (UNIT_CELL) boundaries
+	double m_UnitCell_phase[3];
 
 	//! Setup local absorbing boundary conditions
 	void SetupAbsorbingSheets();

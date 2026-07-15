@@ -280,28 +280,40 @@ cdef class openEMS:
         """
         self.thisptr.SetCustomExcite(_str.encode('UTF-8'), f0, fmax)
 
-    def SetBoundaryCond(self, BC):
+    def SetBoundaryCond(self, BC, **kw):
         """ SetBoundaryCond(BC)
 
         Set the boundary conditions for all six FDTD directions.
 
         Options:
 
-        * 0 or 'PEC' : perfect electric conductor (default)
-        * 1 or 'PMC' : perfect magnetic conductor, useful for symmetries
-        * 2 or 'MUR' : simple MUR absorbing boundary conditions
-        * 3 or 'PML_8' : PML absorbing boundary conditions
+        * 0 or 'PEC'       : perfect electric conductor (default)
+        * 1 or 'PMC'       : perfect magnetic conductor, useful for symmetries
+        * 2 or 'MUR'       : simple MUR absorbing boundary conditions
+        * 3 or 'PML_8'     : PML absorbing boundary conditions
+        * 4 or 'UNIT_CELL' : periodic (Bloch/unit-cell) boundary conditions
 
-        :param BC: (8,) array or list -- see options above
+        Periodic ('UNIT_CELL') boundaries must be set on BOTH faces of an axis.
+        The per-axis Bloch phase shift (radians) for oblique scan can be set via
+        the ``unit_cell_phase`` keyword, e.g. ``unit_cell_phase=[bx, by, bz]``.
+
+        :param BC: (6,) array or list -- see options above
         """
         if not len(BC)==6:
             raise Exception('Invalid boundary condition size!')
+        phase = kw.get('unit_cell_phase', [0.0, 0.0, 0.0])
         for n in range(len(BC)):
             if type(BC[n])==int:
-                self.thisptr.Set_BC_Type(n, BC[n])
+                if BC[n]==4:
+                    self.thisptr.Set_BC_UnitCell(n, phase[n//2])
+                else:
+                    self.thisptr.Set_BC_Type(n, BC[n])
                 continue
             if BC[n] in ['PEC', 'PMC', 'MUR']:
                 self.thisptr.Set_BC_Type(n, ['PEC', 'PMC', 'MUR'].index(BC[n]))
+                continue
+            if BC[n]=='UNIT_CELL':
+                self.thisptr.Set_BC_UnitCell(n, phase[n//2])
                 continue
             if BC[n].startswith('PML_'):
                 size = int(BC[n].strip('PML_'))

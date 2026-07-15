@@ -20,6 +20,7 @@
 #include <stdexcept>
 #include "operator.h"
 #include "engine.h"
+#include "engine_sinecosine.h"
 #include "extensions/operator_extension.h"
 #include "extensions/operator_ext_excitation.h"
 #include "Common/processfields.h"
@@ -68,7 +69,10 @@ Operator::~Operator()
 
 Engine* Operator::CreateEngine()
 {
-	m_Engine = Engine::New(this);
+	if (m_UseSineCosineEngine)
+		m_Engine = Engine_SineCosine::New(this);
+	else
+		m_Engine = Engine::New(this);
 	return m_Engine;
 }
 
@@ -76,6 +80,7 @@ void Operator::Init()
 {
 	CSX = NULL;
 	m_Engine = NULL;
+	m_UseSineCosineEngine = false;
 
 	Operator_Base::Init();
 
@@ -1042,9 +1047,9 @@ int Operator::CalcECOperator( DebugFlags debugFlags )
 
 	//Apply PEC to all boundary's
 	bool PEC[6]={1,1,1,1,1,1};
-	//make an exception for BC == -1
+	//make an exception for BC == -1 (open, e.g. MPI interface) and BC == 4 (periodic/unit-cell)
 	for (int n=0; n<6; ++n)
-		if (m_BC[n]==-1)
+		if (m_BC[n]==-1 || m_BC[n]==4)
 			PEC[n] = false;
 	ApplyElectricBC(PEC);
 

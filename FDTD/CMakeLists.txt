@@ -11,6 +11,7 @@ set(SOURCES
   ${SOURCES}
   ${MPI_SOURCES}
   ${CMAKE_CURRENT_SOURCE_DIR}/engine.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/engine_sinecosine.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/operator.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/engine_multithread.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/operator_cylinder.cpp

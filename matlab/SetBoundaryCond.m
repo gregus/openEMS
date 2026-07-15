@@ -9,15 +9,22 @@ function FDTD = SetBoundaryCond(FDTD, BC, varargin)
 %
 % ?min/?max: 
 %
-% - 0 = PEC      or  'PEC'
-% - 1 = PMC      or  'PMC'
-% - 2 = MUR-ABC  or  'MUR'
-% - 3 = PML-ABC  or  'PML_x' with pml size x => 4..50
-% 
+% - 0 = PEC       or  'PEC'
+% - 1 = PMC       or  'PMC'
+% - 2 = MUR-ABC   or  'MUR'
+% - 3 = PML-ABC   or  'PML_x' with pml size x => 4..50
+% - 4 = periodic  or  'UNIT_CELL' (must be set on BOTH faces of an axis)
+%
 % example:
 %
 %     BC = [ 1     1     0     0     2     3     ]  %using numbers or
 %     BC = {'PMC' 'PMC' 'PEC' 'PEC' 'MUR' 'PML_8'}  %using equivalent strings
+%
+% periodic (unit-cell / Bloch) boundary definitions
+% set a per-axis Bloch phase shift (radians) for oblique scan via, e.g.:
+%
+%     BC = {'UNIT_CELL' 'UNIT_CELL' 'UNIT_CELL' 'UNIT_CELL' 'PML_8' 'PML_8'};
+%     FDTD = SetBoundaryCond(FDTD,BC,'UnitCell_Phase_x',bx,'UnitCell_Phase_y',by);
 %
 % mur-abc definitions
 % define a phase-velocity to be used by the mur-abc

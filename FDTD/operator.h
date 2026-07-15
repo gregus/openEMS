@@ -56,6 +56,9 @@ public:
 	virtual Engine* CreateEngine();
 	virtual Engine* GetEngine() const {return m_Engine;}
 
+	//! Request the sine-cosine dual-grid engine (needed for periodic/Bloch boundaries).
+	void SetUseSineCosineEngine(bool val) {m_UseSineCosineEngine=val;}
+
 	virtual bool SetGeometryCSX(ContinuousStructure* geo);
 
 	virtual int CalcECOperator( DebugFlags debugFlags = None );
@@ -353,6 +356,7 @@ protected:
 	std::vector<Operator_Extension*> m_Op_exts;
 
 	Engine* m_Engine;
+	bool m_UseSineCosineEngine;
 
 	// excitation classes
 	Excitation* m_Exc; // excitation time signal class

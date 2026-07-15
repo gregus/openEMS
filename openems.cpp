@@ -34,6 +34,7 @@
 #include "FDTD/extensions/operator_ext_conductingsheet.h"
 #include "FDTD/extensions/operator_ext_steadystate.h"
 #include "FDTD/extensions/operator_ext_absorbing_bc.h"
+#include "FDTD/extensions/operator_ext_periodic.h"
 #include "FDTD/extensions/engine_ext_steadystate.h"
 #include "FDTD/engine_interface_fdtd.h"
 #include "FDTD/engine_interface_cylindrical_fdtd.h"
@@ -129,6 +130,8 @@ void openEMS::Reset()
 		m_PML_size[n] = 8;
 		m_Mur_v_ph[n] = 0;
 	}
+	for (int n=0;n<3;++n)
+		m_UnitCell_phase[n] = 0.0;
 }
 
 void openEMS::collectCommandLineArguments()
@@ -401,6 +404,24 @@ bool openEMS::SetupBoundaryConditions()
 			FDTD_Op->SetBCSize(n, m_PML_size[n]);
 	}
 
+	//create periodic (unit-cell / Bloch) boundaries: one extension per periodic axis
+	for (int axis=0; axis<3; ++axis)
+	{
+		bool lo = (m_BC_type[2*axis]  ==4);
+		bool hi = (m_BC_type[2*axis+1]==4);
+		if (!lo && !hi)
+			continue;
+		if (lo != hi)
+		{
+			cerr << "openEMS::SetupBoundaryConditions: Error, periodic (UNIT_CELL) boundary must be set on BOTH faces of an axis; ignoring axis " << axis << endl;
+			continue;
+		}
+		Operator_Ext_Periodic* op_ext_pbc = new Operator_Ext_Periodic(FDTD_Op);
+		op_ext_pbc->SetDirection(axis);
+		op_ext_pbc->SetPhaseShift(m_UnitCell_phase[axis]);
+		FDTD_Op->AddExtension(op_ext_pbc);
+		FDTD_Op->SetUseSineCosineEngine(true);
+	}
 
 	//create the upml
 	Operator_Ext_UPML::Create_UPML(FDTD_Op, m_BC_type, m_PML_size, string());
@@ -731,6 +752,18 @@ void openEMS::SetupCylinderMultiGrid(std::string val)
 
 bool openEMS::SetupOperator()
 {
+	// Periodic (UNIT_CELL) boundaries require the scalar sine-cosine dual-grid engine (v1).
+	bool periodic = false;
+	for (int n=0; n<6; ++n)
+		if (m_BC_type[n]==4)
+			periodic = true;
+	if (periodic && (CylinderCoords || m_engine!=EngineType_Basic))
+	{
+		cerr << "openEMS::SetupOperator: Warning, periodic (UNIT_CELL) boundaries currently require the basic engine; forcing EngineType_Basic (Cartesian)." << endl;
+		CylinderCoords = false;
+		m_engine = EngineType_Basic;
+	}
+
 	if (CylinderCoords)
 	{
 		if (m_CC_MultiGrid.size()>0)
@@ -790,6 +823,14 @@ int openEMS::Get_PML_Size(int idx)
 	if (m_BC_type[idx]!=3)
 		return -1; // return -1 if BC was *not* a PML
 	return m_PML_size[idx];
+}
+
+void openEMS::Set_BC_UnitCell(int idx, double phase)
+{
+	if ((idx<0) || (idx>5))
+		return;
+	m_BC_type[idx] = 4;
+	m_UnitCell_phase[idx/2] = phase;
 }
 
 void openEMS::Set_Mur_PhaseVel(int idx, double val)
@@ -913,6 +954,8 @@ bool openEMS::Parse_XML_FDTDSetup(TiXmlElement* FDTD_Opts)
 				this->Set_BC_Type(n, 2);
 			else if (strncmp(s_bc.c_str(),"PML_=",4)==0)
 				this->Set_BC_PML(n, atoi(s_bc.c_str()+4));
+			else if (s_bc=="UNIT_CELL")
+				this->Set_BC_UnitCell(n, 0.0);
 			else
 				cerr << "openEMS::SetupBoundaryConditions: Warning,  boundary condition for \"" << bound_names[n] << "\" unknown... set to PEC " << endl;
 		}
@@ -929,6 +972,12 @@ bool openEMS::Parse_XML_FDTDSetup(TiXmlElement* FDTD_Opts)
 	for (int n=0; n<6; ++n)
 		if (BC->QueryDoubleAttribute(mur_v_ph_names[n].c_str(),&dhelp) == TIXML_SUCCESS)
 			this->Set_Mur_PhaseVel(n, dhelp);
+
+	//read per-axis Bloch phase shift (radians) for periodic (UNIT_CELL) boundaries
+	string unit_cell_phase_names[3] = {"UnitCell_Phase_x", "UnitCell_Phase_y", "UnitCell_Phase_z"};
+	for (int n=0; n<3; ++n)
+		if (BC->QueryDoubleAttribute(unit_cell_phase_names[n].c_str(),&dhelp) == TIXML_SUCCESS)
+			m_UnitCell_phase[n] = dhelp;
 
 	TiXmlElement* m_Excite_Elem = FDTD_Opts->FirstChildElement("Excitation");
 	if (!m_Excite_Elem)
