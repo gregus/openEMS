@@ -22,6 +22,8 @@
 #include "FDTD/operator.h"
 
 class Excitation;
+class CSProperties;
+class CSPropExcitation;
 
 class Operator_Ext_Excitation : public Operator_Extension
 {
@@ -58,6 +60,14 @@ public:
 	unsigned int GetCurrCount() const {return Curr_Count;}
 	unsigned int GetCurrCount(int ny) const {return Curr_Count_Dir[ny];}
 
+	//! True if the (soft) excitation property routes to the sine grid (B) of the sine-cosine engine.
+	/*! Set via the property attribute SineCosineGrid="B"; used to build Bloch-phase-consistent
+	    sources: grid A weighted with cos(k.r), a coincident second property weighted with
+	    -sin(k.r) tagged for grid B. Grid-A and grid-B properties are looked up independently,
+	    so the coincident pair does not shadow one another. Requires periodic (UNIT_CELL)
+	    boundaries / the sine-cosine engine. */
+	static bool IsGridBExcitation(CSPropExcitation* elec);
+
 protected:
 	Operator_Ext_Excitation(Operator* op, Operator_Ext_Excitation* op_ext);
 
@@ -67,14 +77,16 @@ protected:
 		std::vector<unsigned int> const volt_vIndex[3],
 		std::vector<FDTD_FLOAT> const& volt_vExcit,
 		std::vector<unsigned int> const& volt_vDelay,
-		std::vector<unsigned int> const& volt_vDir
+		std::vector<unsigned int> const& volt_vDir,
+		std::vector<unsigned char> const& volt_vGridB
 	);
 
 	void setupCurrentExcitation(
 		std::vector<unsigned int> const curr_vIndex[3],
 		std::vector<FDTD_FLOAT> const& curr_vExcit,
 		std::vector<unsigned int> const& curr_vDelay,
-		std::vector<unsigned int> const& curr_vDir
+		std::vector<unsigned int> const& curr_vDir,
+		std::vector<unsigned char> const& curr_vGridB
 	);
 
 	//E-Field/voltage Excitation
@@ -84,6 +96,7 @@ protected:
 	unsigned short* Volt_dir;
 	FDTD_FLOAT* Volt_amp; //represented as edge-voltages!!
 	unsigned int* Volt_delay;
+	unsigned char* Volt_gridB;
 
 	//H-Field/current Excitation
 	unsigned int Curr_Count;
@@ -92,6 +105,7 @@ protected:
 	unsigned short* Curr_dir;
 	FDTD_FLOAT* Curr_amp; //represented as edge-currents!!
 	unsigned int* Curr_delay;
+	unsigned char* Curr_gridB;
 };
 
 #endif // OPERATOR_EXT_EXCITATION_H

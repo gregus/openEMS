@@ -41,12 +41,23 @@ public:
 
 	virtual void SetEngine(Engine* eng);
 
-	//! Overwrite the (invalid) min-face tangential E with the max-face value * exp(+j*phase).
-	virtual void Apply2Voltages();
-	//! Overwrite the (not-updated) max-face tangential H with the min-face value * exp(-j*phase).
-	virtual void Apply2Current();
+	//! Wrap E right after the interior update, BEFORE stateful boundary extensions (UPML)
+	//! run their completion pass -- their internal state on the wrap planes must evolve
+	//! from Bloch-consistent fields, or it slowly diverges and pumps energy.
+	virtual void DoPostVoltageUpdates() {WrapVoltages();}
+	//! Idempotent re-wrap after all extensions; guards against Apply-phase writes on the faces.
+	virtual void Apply2Voltages() {WrapVoltages();}
+	//! See DoPostVoltageUpdates.
+	virtual void DoPostCurrentUpdates() {WrapCurrents();}
+	//! See Apply2Voltages.
+	virtual void Apply2Current() {WrapCurrents();}
 
 protected:
+	//! Overwrite the (invalid) min-face tangential E with the max-face value * exp(+j*phase).
+	void WrapVoltages();
+	//! Overwrite the (not-updated) max-face H (all components) with the min-face value * exp(-j*phase).
+	void WrapCurrents();
+
 	Operator_Ext_Periodic* m_Op_pbc;
 	Engine_SineCosine* m_Eng_sc; //!< typed dual-grid engine pointer
 

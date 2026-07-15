@@ -19,15 +19,35 @@
 #include "operator_ext_excitation.h"
 #include "FDTD/engine_sse.h"
 
+using std::cerr;
+using std::endl;
+
 Engine_Ext_Excitation::Engine_Ext_Excitation(Operator_Ext_Excitation* op_ext) : Engine_Extension(op_ext)
 {
 	m_Op_Exc = op_ext;
+	m_Eng_sc = NULL;
 	m_Priority = ENG_EXT_PRIO_EXCITATION;
 }
 
 Engine_Ext_Excitation::~Engine_Ext_Excitation()
 {
 
+}
+
+void Engine_Ext_Excitation::SetEngine(Engine* eng)
+{
+	m_Eng = eng;
+	m_Eng_sc = dynamic_cast<Engine_SineCosine*>(eng);
+	if (m_Eng_sc==NULL)
+	{
+		bool has_gridB = false;
+		for (unsigned int n=0; n<m_Op_Exc->Volt_Count; ++n)
+			has_gridB |= (m_Op_Exc->Volt_gridB[n]!=0);
+		for (unsigned int n=0; n<m_Op_Exc->Curr_Count; ++n)
+			has_gridB |= (m_Op_Exc->Curr_gridB[n]!=0);
+		if (has_gridB)
+			cerr << "Engine_Ext_Excitation: Warning, grid-B (SineCosineGrid=\"B\") excitations found, but the engine is not the sine-cosine periodic engine; they will be ignored!" << endl;
+	}
 }
 
 template <typename EngType>
@@ -55,6 +75,13 @@ void Engine_Ext_Excitation::Apply2VoltagesImpl(EngType* eng)
 		pos[0]=m_Op_Exc->Volt_index[0][n];
 		pos[1]=m_Op_Exc->Volt_index[1][n];
 		pos[2]=m_Op_Exc->Volt_index[2][n];
+		if (m_Op_Exc->Volt_gridB[n])
+		{
+			// sine-grid (B) excitation for Bloch-phase-consistent sources
+			if (m_Eng_sc)
+				m_Eng_sc->SetVoltB(ny,pos, m_Eng_sc->GetVoltB(ny,pos) + m_Op_Exc->Volt_amp[n]*exc_volt[exc_pos]);
+			continue;
+		}
 		eng->EngType::SetVolt(ny,pos, eng->EngType::GetVolt(ny,pos) + m_Op_Exc->Volt_amp[n]*exc_volt[exc_pos]);
 	}
 }
@@ -89,6 +116,13 @@ void Engine_Ext_Excitation::Apply2CurrentImpl(EngType* eng)
 		pos[0]=m_Op_Exc->Curr_index[0][n];
 		pos[1]=m_Op_Exc->Curr_index[1][n];
 		pos[2]=m_Op_Exc->Curr_index[2][n];
+		if (m_Op_Exc->Curr_gridB[n])
+		{
+			// sine-grid (B) excitation for Bloch-phase-consistent sources
+			if (m_Eng_sc)
+				m_Eng_sc->SetCurrB(ny,pos, m_Eng_sc->GetCurrB(ny,pos) + m_Op_Exc->Curr_amp[n]*exc_curr[exc_pos]);
+			continue;
+		}
 		eng->EngType::SetCurr(ny,pos, eng->EngType::GetCurr(ny,pos) + m_Op_Exc->Curr_amp[n]*exc_curr[exc_pos]);
 	}
 }

@@ -20,6 +20,7 @@
 
 #include "engine_extension.h"
 #include "FDTD/engine.h"
+#include "FDTD/engine_sinecosine.h"
 #include "FDTD/operator.h"
 #include "engine_extension_dispatcher.h"
 
@@ -30,6 +31,8 @@ class Engine_Ext_Excitation : public Engine_Extension
 public:
 	Engine_Ext_Excitation(Operator_Ext_Excitation* op_ext);
 	virtual ~Engine_Ext_Excitation();
+
+	virtual void SetEngine(Engine* eng);
 
 	virtual void Apply2Voltages();
 	virtual void Apply2Current();
@@ -42,6 +45,9 @@ protected:
 	void Apply2CurrentImpl(EngType* eng);
 
 	Operator_Ext_Excitation* m_Op_Exc;
+
+	//! Non-NULL when the engine is the sine-cosine dual-grid engine; enables grid-B (sine) excitations.
+	Engine_SineCosine* m_Eng_sc;
 };
 
 #endif // ENGINE_EXT_EXCITATION_H

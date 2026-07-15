@@ -36,8 +36,9 @@ Engine_Ext_Periodic::Engine_Ext_Periodic(Operator_Ext_Periodic* op_ext) : Engine
 	m_cos = cos(m_Op_pbc->m_phase);
 	m_sin = sin(m_Op_pbc->m_phase);
 
-	// The periodic coupling runs after the interior update. Default priority is fine:
-	// the feed excitation is not located on the periodic walls, so ordering is independent.
+	// Must run BEFORE the UPML in the (forward-ordered) post-update phase, so that
+	// stateful absorbers complete their recursion on Bloch-consistent wrap planes.
+	m_Priority = ENG_EXT_PRIO_UPML + 1e5;
 }
 
 Engine_Ext_Periodic::~Engine_Ext_Periodic()
@@ -52,7 +53,7 @@ void Engine_Ext_Periodic::SetEngine(Engine* eng)
 		throw std::runtime_error("Engine_Ext_Periodic: periodic boundary requires the sine-cosine dual-grid engine!");
 }
 
-void Engine_Ext_Periodic::Apply2Voltages()
+void Engine_Ext_Periodic::WrapVoltages()
 {
 	// The min-face (index 0) tangential E-update is clamped by the interior kernel and is
 	// therefore invalid; the max-face (index N-1) E-update is a full, valid update. Enforce
@@ -85,7 +86,7 @@ void Engine_Ext_Periodic::Apply2Voltages()
 	}
 }
 
-void Engine_Ext_Periodic::Apply2Current()
+void Engine_Ext_Periodic::WrapCurrents()
 {
 	// All three H components need the wrap H(max) = H(min) * exp(-j*phase):
 	//   A(max) = A(min)*cos + B(min)*sin

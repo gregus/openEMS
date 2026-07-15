@@ -11,10 +11,26 @@ run per (frequency, scan angle). Runs are independent and embarrassingly paralle
 
 Status / limitations (v1):
   * Scalar engine only (periodic BC forces EngineType_Basic).
-  * beta = 0 (broadside / periodic) is validated to machine precision.
-  * Oblique (beta != 0) runs stably, but absorbing top boundaries (PML/MUR) are
-    applied to the real grid only; a correct open-top oblique scan additionally
-    needs those extensions made dual-grid. Closed (PEC/periodic) cells are fine.
+  * Validated: beta = 0 periodicity to machine precision; Floquet eigenfrequencies
+    to <0.25% at beta != 0 (see Tests/Bloch_Dispersion.py); oblique slab reflection
+    vs analytic TE result to |R| error <0.04 (see Tests/Bloch_Slab_Reflection.py).
+  * PML and Mur absorbers act on both field grids (dual-grid), so open-top oblique
+    scans are supported. Keep absorbers far from structures: guided/evanescent
+    fields touching the UPML cause slow late-time growth (a pre-existing openEMS
+    UPML limitation, present without periodic boundaries too); at oblique beta the
+    guided-mode tails are long.
+
+Bloch-phase-consistent plane-wave source (for incidence/scattering problems --
+a driven feed-port scan does not need it): a coincident pair of weighted sheet
+excitations, e.g. for phase beta over period Lx (kx = beta/Lx in rad/drawing-unit):
+
+    excA = CSX.AddExcitation('excA', 0, [0, 1, 0])
+    excA.SetWeightFunction(['0', 'cos(%f*x)' % kx, '0'])
+    excA.AddBox(sheet_start, sheet_stop)
+    excB = CSX.AddExcitation('excB', 0, [0, 1, 0])
+    excB.SetWeightFunction(['0', '-sin(%f*x)' % kx, '0'])
+    excB.AddAttribute('SineCosineGrid', 'B')   # route to the sine grid
+    excB.AddBox(sheet_start, sheet_stop)
 """
 
 import numpy as np

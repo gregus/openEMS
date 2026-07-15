@@ -49,10 +49,12 @@ void Operator_Ext_Excitation::Init()
 	Volt_delay = 0;
 	Volt_amp = 0;
 	Volt_dir = 0;
+	Volt_gridB = 0;
 	Volt_Count = 0;
 	Curr_delay = 0;
 	Curr_amp = 0;
 	Curr_dir = 0;
+	Curr_gridB = 0;
 	Curr_Count = 0;
 
 	for (int n=0; n<3; ++n)
@@ -74,12 +76,16 @@ void Operator_Ext_Excitation::Reset()
 	Volt_dir = 0;
 	delete[] Volt_amp;
 	Volt_amp = 0;
+	delete[] Volt_gridB;
+	Volt_gridB = 0;
 	delete[] Curr_delay;
 	Curr_delay = 0;
 	delete[] Curr_dir;
 	Curr_dir = 0;
 	delete[] Curr_amp;
 	Curr_amp = 0;
+	delete[] Curr_gridB;
+	Curr_gridB = 0;
 
 	Volt_Count = 0;
 	Curr_Count = 0;
@@ -102,6 +108,36 @@ Operator_Ext_Excitation::Operator_Ext_Excitation(Operator* op, Operator_Ext_Exci
 	Init();
 }
 
+bool Operator_Ext_Excitation::IsGridBExcitation(CSPropExcitation* elec)
+{
+	if (!elec->ExistAttribute("SineCosineGrid"))
+		return false;
+	std::string val = elec->GetAttributeValue("SineCosineGrid");
+	if ((val!="B") && (val!="b"))
+		return false;
+	// hard excitations cannot be routed to grid B (they zero the shared update coefficients)
+	return (elec->GetExcitType()==0) || (elec->GetExcitType()==2);
+}
+
+//! Highest-priority excitation at \a coord among grid-A (gridB=false) or grid-B (gridB=true)
+//! properties. \a vPrims is priority-sorted; coincident A/B source pairs are found separately.
+static CSPropExcitation* FindExcitationAtCoord(std::vector<CSPrimitives*> const& vPrims, const double* coord, bool gridB)
+{
+	for (size_t i=0; i<vPrims.size(); ++i)
+	{
+		if (!vPrims.at(i)->IsInside(coord))
+			continue;
+		CSPropExcitation* elec = vPrims.at(i)->GetProperty()->ToExcitation();
+		if (elec==NULL)
+			continue;
+		if (Operator_Ext_Excitation::IsGridBExcitation(elec)!=gridB)
+			continue;
+		vPrims.at(i)->SetPrimitiveUsed(true);
+		return elec;
+	}
+	return NULL;
+}
+
 bool Operator_Ext_Excitation::BuildExtension()
 {
 	m_Exc = m_Op->GetExcitationSignal();
@@ -121,12 +157,14 @@ bool Operator_Ext_Excitation::BuildExtension()
 	std::vector<FDTD_FLOAT> volt_vExcit;
 	std::vector<unsigned int> volt_vDelay;
 	std::vector<unsigned int> volt_vDir;
+	std::vector<unsigned char> volt_vGridB;
 	double volt_coord[3];
 
 	std::vector<unsigned int> curr_vIndex[3];
 	std::vector<FDTD_FLOAT> curr_vExcit;
 	std::vector<unsigned int> curr_vDelay;
 	std::vector<unsigned int> curr_vDir;
+	std::vector<unsigned char> curr_vGridB;
 	double curr_coord[3];
 
 	std::vector<CSProperties*> vec_prop = CSX->GetPropertyByType(CSProperties::EXCITATION);
@@ -135,6 +173,18 @@ bool Operator_Ext_Excitation::BuildExtension()
 	{
 		cerr << "Operator::CalcFieldExcitation: Warning, no excitation properties found" << endl;
 		return false;
+	}
+
+	// warn once about hard excitations wrongly tagged for grid B (attribute is ignored)
+	for (size_t p=0; p<vec_prop.size(); ++p)
+	{
+		CSPropExcitation* e = vec_prop.at(p)->ToExcitation();
+		if (e && e->ExistAttribute("SineCosineGrid") && !IsGridBExcitation(e))
+		{
+			std::string val = e->GetAttributeValue("SineCosineGrid");
+			if ((val=="B") || (val=="b"))
+				cerr << "Operator_Ext_Excitation: Warning, SineCosineGrid=\"B\" requires a soft excitation (type 0 or 2); ignoring attribute on \"" << e->GetName() << "\"" << endl;
+		}
 	}
 
 	CSPropExcitation* elec=NULL;
@@ -163,10 +213,11 @@ bool Operator_Ext_Excitation::BuildExtension()
 					if (m_CC_R0_included && (n==1) && (pos[0]==0))
 						continue;
 
-					CSProperties* prop = CSX->GetPropertyByCoordPriority(volt_coord, vPrims, true);
-					if (prop)
+					// two passes: grid-A excitations, then grid-B tagged ones (coincident
+					// sine-cosine source pairs must not shadow each other)
+					for (int gridB=0; gridB<2; ++gridB)
 					{
-						elec = prop->ToExcitation();
+						elec = FindExcitationAtCoord(vPrims, volt_coord, gridB!=0);
 						if (elec==NULL)
 							continue;
 						if (!elec->GetEnabled())
@@ -179,6 +230,7 @@ bool Operator_Ext_Excitation::BuildExtension()
 								volt_vExcit.push_back(amp);
 								volt_vDelay.push_back((unsigned int)(elec->GetDelay()/dT));
 								volt_vDir.push_back(n);
+								volt_vGridB.push_back(gridB);
 								volt_vIndex[0].push_back(pos[0]);
 								volt_vIndex[1].push_back(pos[1]);
 								volt_vIndex[2].push_back(pos[2]);
@@ -199,10 +251,9 @@ bool Operator_Ext_Excitation::BuildExtension()
 						continue;  //skip the last H-Line which is outside the FDTD-domain
 					if (m_Op->GetYeeCoords(n,pos,curr_coord,true)==false)
 						continue;
-					CSProperties* prop = CSX->GetPropertyByCoordPriority(curr_coord, vPrims, true);
-					if (prop)
+					for (int gridB=0; gridB<2; ++gridB)
 					{
-						elec = prop->ToExcitation();
+						elec = FindExcitationAtCoord(vPrims, curr_coord, gridB!=0);
 						if (elec==NULL)
 							continue;
 						if (!elec->GetEnabled())
@@ -215,6 +266,7 @@ bool Operator_Ext_Excitation::BuildExtension()
 								curr_vExcit.push_back(amp);
 								curr_vDelay.push_back((unsigned int)(elec->GetDelay()/dT));
 								curr_vDir.push_back(n);
+								curr_vGridB.push_back(gridB);
 								curr_vIndex[0].push_back(pos[0]);
 								curr_vIndex[1].push_back(pos[1]);
 								curr_vIndex[2].push_back(pos[2]);
@@ -270,6 +322,7 @@ bool Operator_Ext_Excitation::BuildExtension()
 									volt_vExcit.push_back(amp);
 									volt_vDelay.push_back((unsigned int)(elec->GetDelay()/dT));
 									volt_vDir.push_back(n);
+									volt_vGridB.push_back(IsGridBExcitation(elec));
 									volt_vIndex[0].push_back(pos[0]);
 									volt_vIndex[1].push_back(pos[1]);
 									volt_vIndex[2].push_back(pos[2]);
@@ -288,10 +341,10 @@ bool Operator_Ext_Excitation::BuildExtension()
 	}
 
 	// set voltage excitations
-	setupVoltageExcitation( volt_vIndex, volt_vExcit, volt_vDelay, volt_vDir );
+	setupVoltageExcitation( volt_vIndex, volt_vExcit, volt_vDelay, volt_vDir, volt_vGridB );
 
 	// set current excitations
-	setupCurrentExcitation( curr_vIndex, curr_vExcit, curr_vDelay, curr_vDir );
+	setupCurrentExcitation( curr_vIndex, curr_vExcit, curr_vDelay, curr_vDir, curr_vGridB );
 
 	return true;
 }
@@ -300,7 +353,8 @@ void Operator_Ext_Excitation::setupVoltageExcitation(
 	std::vector<unsigned int> const volt_vIndex[3],
 	std::vector<FDTD_FLOAT> const& volt_vExcit,
 	std::vector<unsigned int> const& volt_vDelay,
-	std::vector<unsigned int> const& volt_vDir
+	std::vector<unsigned int> const& volt_vDir,
+	std::vector<unsigned char> const& volt_vGridB
 )
 {
 	Volt_Count = volt_vIndex[0].size();
@@ -313,9 +367,11 @@ void Operator_Ext_Excitation::setupVoltageExcitation(
 	delete[] Volt_delay;
 	delete[] Volt_amp;
 	delete[] Volt_dir;
+	delete[] Volt_gridB;
 	Volt_delay = new unsigned int[Volt_Count];
 	Volt_amp = new FDTD_FLOAT[Volt_Count];
 	Volt_dir = new unsigned short[Volt_Count];
+	Volt_gridB = new unsigned char[Volt_Count];
 
 	for (int n=0; n<3; n++)
 		for (unsigned int i=0; i<Volt_Count; i++)
@@ -325,6 +381,7 @@ void Operator_Ext_Excitation::setupVoltageExcitation(
 		Volt_delay[i] = volt_vDelay.at(i);
 		Volt_amp[i]   = volt_vExcit.at(i);
 		Volt_dir[i]   = volt_vDir.at(i);
+		Volt_gridB[i] = volt_vGridB.at(i);
 		++Volt_Count_Dir[Volt_dir[i]];
 	}
 }
@@ -333,7 +390,8 @@ void Operator_Ext_Excitation::setupCurrentExcitation(
 	std::vector<unsigned int> const curr_vIndex[3],
 	std::vector<FDTD_FLOAT> const& curr_vExcit,
 	std::vector<unsigned int> const& curr_vDelay,
-	std::vector<unsigned int> const& curr_vDir
+	std::vector<unsigned int> const& curr_vDir,
+	std::vector<unsigned char> const& curr_vGridB
 )
 {
 	Curr_Count = curr_vIndex[0].size();
@@ -346,9 +404,11 @@ void Operator_Ext_Excitation::setupCurrentExcitation(
 	delete[] Curr_delay;
 	delete[] Curr_amp;
 	delete[] Curr_dir;
+	delete[] Curr_gridB;
 	Curr_delay = new unsigned int[Curr_Count];
 	Curr_amp = new FDTD_FLOAT[Curr_Count];
 	Curr_dir = new unsigned short[Curr_Count];
+	Curr_gridB = new unsigned char[Curr_Count];
 
 	for (int n=0; n<3; ++n)
 		for (unsigned int i=0; i<Curr_Count; i++)
@@ -358,6 +418,7 @@ void Operator_Ext_Excitation::setupCurrentExcitation(
 		Curr_delay[i] = curr_vDelay.at(i);
 		Curr_amp[i]   = curr_vExcit.at(i);
 		Curr_dir[i]   = curr_vDir.at(i);
+		Curr_gridB[i] = curr_vGridB.at(i);
 		++Curr_Count_Dir[Curr_dir[i]];
 	}
 
