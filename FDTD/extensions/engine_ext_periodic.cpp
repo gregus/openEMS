@@ -87,16 +87,21 @@ void Engine_Ext_Periodic::Apply2Voltages()
 
 void Engine_Ext_Periodic::Apply2Current()
 {
-	// The max-face (index N-1) tangential H is not updated by the interior kernel; the
-	// min-face (index 0) H-update is valid. Enforce H(max) = H(min) * exp(-j*phase):
+	// All three H components need the wrap H(max) = H(min) * exp(-j*phase):
 	//   A(max) = A(min)*cos + B(min)*sin
 	//   B(max) = B(min)*cos - A(min)*sin
+	// The tangential components (Yee position: half a cell beyond the face) are the
+	// ghosts used by the max-face E-updates in the normal-direction curl. The NORMAL
+	// component has its nodes ON the face plane (integer normal index); the engine's
+	// current loop stops one line early and never updates it, but the max-face E-updates
+	// need it in the transverse curls -- so it must be wrapped as well. The min-face
+	// H-updates (index 0) are all valid interior updates.
 	unsigned int pos_min[3] = {0,0,0};
 	unsigned int pos_max[3] = {0,0,0};
 	pos_min[m_ny] = 0;
 	pos_max[m_ny] = m_LineNr_max;
 
-	const int comps[2] = {m_nyP, m_nyPP};
+	const int comps[3] = {m_nyP, m_nyPP, m_ny};
 	for (unsigned int i=0; i<m_numLines[0]; ++i)
 	{
 		pos_min[m_nyP] = i;
@@ -105,7 +110,7 @@ void Engine_Ext_Periodic::Apply2Current()
 		{
 			pos_min[m_nyPP] = j;
 			pos_max[m_nyPP] = j;
-			for (int c=0; c<2; ++c)
+			for (int c=0; c<3; ++c)
 			{
 				unsigned int comp = comps[c];
 				FDTD_FLOAT cA = m_Eng_sc->Engine::GetCurr(comp, pos_min);
