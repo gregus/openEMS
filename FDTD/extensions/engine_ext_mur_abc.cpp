@@ -33,6 +33,7 @@ Engine_Ext_Mur_ABC::Engine_Ext_Mur_ABC(Operator_Ext_Mur_ABC* op_ext) :
 	m_volt_nyPP("volt_nyPP", op_ext->m_numLines)
 {
 	m_Op_mur = op_ext;
+	m_Eng_sc = NULL;
 	m_numLines[0] = m_Op_mur->m_numLines[0];
 	m_numLines[1] = m_Op_mur->m_numLines[1];
 	m_ny = m_Op_mur->m_ny;
@@ -66,6 +67,19 @@ Engine_Ext_Mur_ABC::~Engine_Ext_Mur_ABC()
 {
 }
 
+void Engine_Ext_Mur_ABC::SetEngine(Engine* eng)
+{
+	m_Eng = eng;
+	// If the engine is the sine-cosine dual-grid engine, also absorb the sine (grid B)
+	// field with its own state buffers.
+	m_Eng_sc = dynamic_cast<Engine_SineCosine*>(eng);
+	if (m_Eng_sc)
+	{
+		m_volt_nyP_b.Init("volt_nyP_b", m_Op_mur->m_numLines);
+		m_volt_nyPP_b.Init("volt_nyPP_b", m_Op_mur->m_numLines);
+	}
+}
+
 
 void Engine_Ext_Mur_ABC::SetNumberOfThreads(int nrThread)
 {
@@ -80,8 +94,10 @@ void Engine_Ext_Mur_ABC::SetNumberOfThreads(int nrThread)
 
 
 template <typename EngType>
-void Engine_Ext_Mur_ABC::DoPreVoltageUpdatesImpl(EngType* eng, int threadID)
+void Engine_Ext_Mur_ABC::DoPreVoltageUpdatesImpl(EngType* eng, int threadID,
+	ArrayLib::ArrayIJ<FDTD_FLOAT>& m_volt_nyP, ArrayLib::ArrayIJ<FDTD_FLOAT>& m_volt_nyPP)
 {
+	// the parameters intentionally shadow the members so the body below is unchanged
 	if (IsActive()==false) return;
 	if (m_Eng==NULL) return;
 	if (threadID>=m_NrThreads)
@@ -114,11 +130,18 @@ void Engine_Ext_Mur_ABC::DoPreVoltageUpdatesImpl(EngType* eng, int threadID)
 
 void Engine_Ext_Mur_ABC::DoPreVoltageUpdates(int threadID)
 {
-	ENG_DISPATCH_ARGS(DoPreVoltageUpdatesImpl, threadID);
+	ENG_DISPATCH_ARGS(DoPreVoltageUpdatesImpl, threadID, m_volt_nyP, m_volt_nyPP);
+	if (m_Eng_sc)
+	{
+		m_Eng_sc->SwapGrids();
+		ENG_DISPATCH_ARGS(DoPreVoltageUpdatesImpl, threadID, m_volt_nyP_b, m_volt_nyPP_b);
+		m_Eng_sc->SwapGrids();
+	}
 }
 
 template <typename EngType>
-void Engine_Ext_Mur_ABC::DoPostVoltageUpdatesImpl(EngType* eng, int threadID)
+void Engine_Ext_Mur_ABC::DoPostVoltageUpdatesImpl(EngType* eng, int threadID,
+	ArrayLib::ArrayIJ<FDTD_FLOAT>& m_volt_nyP, ArrayLib::ArrayIJ<FDTD_FLOAT>& m_volt_nyPP)
 {
 	if (IsActive()==false) return;
 	if (m_Eng==NULL) return;
@@ -145,11 +168,18 @@ void Engine_Ext_Mur_ABC::DoPostVoltageUpdatesImpl(EngType* eng, int threadID)
 
 void Engine_Ext_Mur_ABC::DoPostVoltageUpdates(int threadID)
 {
-	ENG_DISPATCH_ARGS(DoPostVoltageUpdatesImpl, threadID);
+	ENG_DISPATCH_ARGS(DoPostVoltageUpdatesImpl, threadID, m_volt_nyP, m_volt_nyPP);
+	if (m_Eng_sc)
+	{
+		m_Eng_sc->SwapGrids();
+		ENG_DISPATCH_ARGS(DoPostVoltageUpdatesImpl, threadID, m_volt_nyP_b, m_volt_nyPP_b);
+		m_Eng_sc->SwapGrids();
+	}
 }
 
 template <typename EngType>
-void Engine_Ext_Mur_ABC::Apply2VoltagesImpl(EngType* eng, int threadID)
+void Engine_Ext_Mur_ABC::Apply2VoltagesImpl(EngType* eng, int threadID,
+	ArrayLib::ArrayIJ<FDTD_FLOAT>& m_volt_nyP, ArrayLib::ArrayIJ<FDTD_FLOAT>& m_volt_nyPP)
 {
 	if (IsActive()==false) return;
 	if (threadID>=m_NrThreads)
@@ -174,5 +204,11 @@ void Engine_Ext_Mur_ABC::Apply2VoltagesImpl(EngType* eng, int threadID)
 
 void Engine_Ext_Mur_ABC::Apply2Voltages(int threadID)
 {
-	ENG_DISPATCH_ARGS(Apply2VoltagesImpl, threadID);
+	ENG_DISPATCH_ARGS(Apply2VoltagesImpl, threadID, m_volt_nyP, m_volt_nyPP);
+	if (m_Eng_sc)
+	{
+		m_Eng_sc->SwapGrids();
+		ENG_DISPATCH_ARGS(Apply2VoltagesImpl, threadID, m_volt_nyP_b, m_volt_nyPP_b);
+		m_Eng_sc->SwapGrids();
+	}
 }
